@@ -1,0 +1,30 @@
+# lazygit settings used when lazygit runs inside nvim (Space g g); see the
+# lazygit.nvim spec in lua/plugins/init.lua. Inside nvim, $NVIM is set, so
+# opening a file hands it to that nvim instead of a new editor:
+#   o / e   open the file in the current nvim (lazygit closes)
+#   O       same, plus a side-by-side diff against HEAD (gitsigns diffthis)
+# Outside nvim (plain `lazygit` in a shell) o/e fall back to the usual
+# open / $EDITOR behaviour.
+os:
+  open: >-
+    if [ -n "$NVIM" ]; then
+    nvim --server "$NVIM" --remote-expr "v:lua.LazygitOpen('$(realpath {{filename}})', v:false, 0)";
+    elif command -v open >/dev/null; then open {{filename}};
+    else xdg-open {{filename}} >/dev/null 2>&1; fi
+  edit: >-
+    if [ -n "$NVIM" ]; then
+    nvim --server "$NVIM" --remote-expr "v:lua.LazygitOpen('$(realpath {{filename}})', v:false, 0)";
+    else nvim -- {{filename}}; fi
+  editAtLine: >-
+    if [ -n "$NVIM" ]; then
+    nvim --server "$NVIM" --remote-expr "v:lua.LazygitOpen('$(realpath {{filename}})', v:false, {{line}})";
+    else nvim +{{line}} -- {{filename}}; fi
+
+customCommands:
+  - key: O
+    context: files
+    description: Open in nvim with a side-by-side diff against HEAD
+    command: >-
+      nvim --server "$NVIM" --remote-expr
+      "v:lua.LazygitOpen('$(realpath {{.SelectedFile.Name | quote}})', v:true, 0)"
+    output: none

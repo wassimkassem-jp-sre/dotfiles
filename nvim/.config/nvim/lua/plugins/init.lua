@@ -47,7 +47,8 @@ return {
     },
   },
   -- lazygit in a floating window. <leader>gg for the repo, <leader>gf for the
-  -- current file's history.
+  -- current file's history. Inside it, o/e open the file in this nvim and O
+  -- also opens a side-by-side diff (settings in lazygit.yml next to init.lua).
   {
     "kdheepak/lazygit.nvim",
     cmd = { "LazyGit", "LazyGitCurrentFile", "LazyGitFilterCurrentFile" },
@@ -56,6 +57,41 @@ return {
       { "<leader>gg", "<cmd>LazyGit<CR>", desc = "lazygit" },
       { "<leader>gf", "<cmd>LazyGitFilterCurrentFile<CR>", desc = "lazygit current file history" },
     },
+    init = function()
+      vim.g.lazygit_use_custom_config_file_path = 1
+      vim.g.lazygit_config_file_path = vim.fn.stdpath "config" .. "/lazygit.yml"
+
+      -- Called by lazygit (through `nvim --server $NVIM --remote-expr`): quit
+      -- lazygit, then open `path` here, at `line` if > 0, with a side-by-side
+      -- diff against HEAD if `diff` is true.
+      function _G.LazygitOpen(path, diff, line)
+        vim.schedule(function()
+          local function lazygit_wins()
+            return vim.tbl_filter(function(w)
+              return vim.bo[vim.api.nvim_win_get_buf(w)].filetype == "lazygit"
+            end, vim.api.nvim_list_wins())
+          end
+          for _, w in ipairs(lazygit_wins()) do
+            local chan = vim.bo[vim.api.nvim_win_get_buf(w)].channel
+            if chan and chan > 0 then pcall(vim.api.nvim_chan_send, chan, "q") end
+          end
+          -- lazygit closes its float when it exits; wait for that, then force it.
+          vim.wait(1500, function() return #lazygit_wins() == 0 end, 20)
+          for _, w in ipairs(lazygit_wins()) do pcall(vim.api.nvim_win_close, w, true) end
+
+          vim.cmd.edit(vim.fn.fnameescape(path))
+          if line and line > 0 then vim.api.nvim_win_set_cursor(0, { line, 0 }) end
+          if diff then
+            require("lazy").load { plugins = { "gitsigns.nvim" } }
+            -- gitsigns attaches to a new buffer asynchronously; diff once it has.
+            local buf = vim.api.nvim_get_current_buf()
+            vim.wait(2000, function() return vim.b[buf].gitsigns_head ~= nil end, 20)
+            vim.cmd "Gitsigns diffthis HEAD"
+          end
+        end)
+        return ""
+      end
+    end,
   },
   -- PR-style diffs: file list on the left, side-by-side diff on the right.
   -- `review <PR>` opens `:DiffviewOpen origin/<base>...HEAD` (just the PR's changes).

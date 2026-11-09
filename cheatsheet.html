@@ -241,14 +241,16 @@
 
     <section class="tmux">
       <h2><span class="tag">tmux</span> Copy &amp; misc</h2>
-      <h3>Copy mode · <kbd>[</kbd></h3>
+      <h3>Copy mode · <kbd>Enter</kbd> or <kbd>[</kbd></h3>
       <table>
         <tr><td class="k"><kbd>v</kbd></td><td>Start selection</td></tr>
         <tr><td class="k"><kbd>⌃</kbd><kbd>v</kbd></td><td>Rectangle selection</td></tr>
         <tr><td class="k"><kbd>y</kbd></td><td>Copy to macOS clipboard and exit</td></tr>
         <tr><td class="k"><kbd>/</kbd> <span class="or">/</span> <kbd>?</kbd></td><td>Search down / up (<kbd>n</kbd> <kbd>N</kbd> next)</td></tr>
         <tr><td class="k"><kbd>esc</kbd></td><td>Cancel</td></tr>
-        <tr><td class="k">mouse drag</td><td>Select and copy</td></tr>
+        <tr><td class="k">mouse drag</td><td>Select and copy (stays put; click clears, <kbd>q</kbd> leaves)</td></tr>
+        <tr><td class="k">double / triple click</td><td>Copy word / line</td></tr>
+        <tr><td class="k"><kbd>⌥</kbd> + drag</td><td>iTerm's own selection (crosses panes, <kbd>⌘</kbd><kbd>c</kbd>)</td></tr>
         <tr><td class="k"><kbd>]</kbd></td><td>Paste tmux buffer (after prefix)</td></tr>
       </table>
       <h3>Misc</h3>
@@ -330,6 +332,9 @@
       <table>
         <tr><td class="k"><kbd>Space</kbd><kbd>g</kbd><kbd>g</kbd></td><td>lazygit for this repo (<kbd>q</kbd> closes, <kbd>?</kbd> shows keys)</td></tr>
         <tr><td class="k"><kbd>Space</kbd><kbd>g</kbd><kbd>f</kbd></td><td>lazygit: history of the current file</td></tr>
+        <tr><td class="k"><kbd>o</kbd> <span class="or">/</span> <kbd>e</kbd></td><td>In lazygit: open the file in this nvim</td></tr>
+        <tr><td class="k"><kbd>O</kbd></td><td>In lazygit: open it with a side-by-side diff vs HEAD</td></tr>
+        <tr><td class="k"><kbd>Space</kbd><kbd>g</kbd><kbd>v</kbd></td><td>Side-by-side diff of this file vs HEAD (<kbd>⌃</kbd><kbd>w</kbd><kbd>o</kbd> closes it)</td></tr>
       </table>
       <h3>Octo (PRs &amp; issues)</h3>
       <table>

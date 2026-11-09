@@ -102,11 +102,32 @@ vm() {
   aerospace workspace O
   aerospace focus --window-id "$id"
 }
-# Runs inside the new window: attach to the VM's tmux over ssh.
+# Runs inside the new window: attach to the VM's tmux over ssh. If the
+# connection drops (not a normal detach), offer to reconnect.
 _vm_attach() {
-  ssh "$1.coder" -t tmux new -A -s main ||
-    { print "\nssh exited with $?. Press Enter to close."; read -r; }
+  local rc key
+  while true; do
+    ssh "$1.coder" -t tmux new -A -s main
+    rc=$?
+    (( rc == 0 )) && return
+    print -n "\nConnection lost (ssh exited with $rc). Enter to reconnect, q to close: "
+    read -rk1 key
+    [[ $key == [qQ] ]] && return
+  done
 }
+
+# When ssh drops, the remote tmux never gets to switch off the terminal modes
+# it turned on (mouse reporting, bracketed paste, alternate screen, ...), so
+# mouse clicks and keys print escape codes. Switch them off after every ssh.
+_term_reset() {
+  printf '\e[?1000l\e[?1002l\e[?1003l\e[?1005l\e[?1006l\e[?1015l'  # mouse reporting
+  printf '\e[?1004l\e[?2004l'                                      # focus events, bracketed paste
+  printf '\e[<99u\e[>4;0m'                                        # kitty keyboard protocol, modifyOtherKeys (alt screen)
+  printf '\e[?1049l\e[?1l\e>\e[?25h\e[0m'                          # alt screen, cursor keys, keypad, cursor, colours
+  printf '\e[<99u\e[>4;0m'                                        # same again on the main screen
+  stty sane 2>/dev/null
+}
+ssh() { command ssh "$@"; local rc=$?; [[ -t 1 ]] && _term_reset; return $rc; }
 
 # ------------------------------------------------------------ local only ----
 # Host shortnames (kept out of the dotfiles repo).

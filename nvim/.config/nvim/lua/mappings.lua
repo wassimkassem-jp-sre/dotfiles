@@ -19,6 +19,10 @@ map("t", "<C-j>", "<C-\\><C-n><cmd>TmuxNavigateDown<CR>", { desc = "Window/pane 
 map("t", "<C-k>", "<C-\\><C-n><cmd>TmuxNavigateUp<CR>", { desc = "Window/pane up" })
 map("t", "<C-l>", "<C-\\><C-n><cmd>TmuxNavigateRight<CR>", { desc = "Window/pane right" })
 
+-- Side-by-side diff of this file against HEAD (staged + unstaged changes);
+-- the same view lazygit's O opens. Close the extra window with :q or Ctrl-w o.
+map("n", "<leader>gv", "<cmd>Gitsigns diffthis HEAD<CR>", { desc = "git side-by-side diff vs HEAD" })
+
 -- map({ "n", "i", "v" }, "<C-s>", "<cmd> w <cr>")
 
 -- dap 
