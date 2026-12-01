@@ -117,17 +117,68 @@ _vm_attach() {
 }
 
 # When ssh drops, the remote tmux never gets to switch off the terminal modes
-# it turned on (mouse reporting, bracketed paste, alternate screen, ...), so
-# mouse clicks and keys print escape codes. Switch them off after every ssh.
+# it turned on (mouse reporting, keyboard protocols, ...), so mouse clicks and
+# keys print escape codes. Switch them off after every ssh.
+# Nothing here may move the cursor or change screens: that would wipe ssh's
+# own error message off the screen. (Leaving the alternate screen, \e[?1049l,
+# restores an old cursor position and the prompt then overwrites the error.)
 _term_reset() {
   printf '\e[?1000l\e[?1002l\e[?1003l\e[?1005l\e[?1006l\e[?1015l'  # mouse reporting
   printf '\e[?1004l\e[?2004l'                                      # focus events, bracketed paste
-  printf '\e[<99u\e[>4;0m'                                        # kitty keyboard protocol, modifyOtherKeys (alt screen)
-  printf '\e[?1049l\e[?1l\e>\e[?25h\e[0m'                          # alt screen, cursor keys, keypad, cursor, colours
-  printf '\e[<99u\e[>4;0m'                                        # same again on the main screen
+  printf '\e[<99u\e[>4;0m'                                        # kitty keyboard protocol, modifyOtherKeys
+  printf '\e[?1l\e>\e[?25h\e[0m'                                   # cursor keys, keypad, show cursor, colours
   stty sane 2>/dev/null
 }
-ssh() { command ssh "$@"; local rc=$?; [[ -t 1 ]] && _term_reset; return $rc; }
+
+# `ssh proxy+<vehicle>` connects to a car through the vehicle SSH proxy, which
+# routes on the username (<you>:<vehicle>). ssh_config can't build that name
+# from the host, so any `proxy+<vehicle>` argument is rewritten here. Other
+# settings for the proxy host (IdentityFile, ...) still come from ~/.ssh/config.
+VEHICLE_SSH_PROXY_HOST=vehicle-ssh.azr.internal.wayve.ai
+_vehicle_ssh_args() {
+  local arg
+  REPLY=()
+  for arg in "$@"; do
+    if [[ $arg == proxy+?* ]]; then
+      REPLY+=("${USER}:${arg#proxy+}@${VEHICLE_SSH_PROXY_HOST}")
+    else
+      REPLY+=("$arg")
+    fi
+  done
+}
+ssh() {
+  _vehicle_ssh_args "$@"
+  command ssh "${REPLY[@]}"
+  local rc=$?
+  [[ -t 1 ]] && _term_reset
+  return $rc
+}
+
+# `scp file proxy+<vehicle>:/path` (and the reverse) through the same proxy.
+# scp can't take <you>:<vehicle>@host:path (it splits at the first colon and
+# looks for a host called <you>), so the user name goes in -o User= instead.
+# One vehicle per command.
+scp() {
+  local arg vehicle= rest
+  local -a args
+  for arg in "$@"; do
+    if [[ $arg == proxy+?*:* ]]; then
+      rest=${arg#proxy+}
+      if [[ -n $vehicle && $vehicle != ${rest%%:*} ]]; then
+        print -u2 "scp: only one proxy+<vehicle> per command"; return 2
+      fi
+      vehicle=${rest%%:*}
+      args+=("${VEHICLE_SSH_PROXY_HOST}:${rest#*:}")
+    else
+      args+=("$arg")
+    fi
+  done
+  if [[ -n $vehicle ]]; then
+    command scp -o "User=${USER}:${vehicle}" "${args[@]}"
+  else
+    command scp "$@"
+  fi
+}
 
 # ------------------------------------------------------------ local only ----
 # Host shortnames (kept out of the dotfiles repo).
@@ -140,3 +191,5 @@ ssh() { command ssh "$@"; local rc=$?; [[ -t 1 ]] && _term_reset; return $rc; }
 # `z` / `zi` are the same commands, as on the linux branch (where zi is zinit's).
 eval "$(zoxide init --cmd cd zsh)"
 alias z=cd zi=cdi
+export PATH=/opt/homebrew/opt/openssl@3/bin:$PATH
+export PATH="$HOME/.local/bin:$HOME/.cargo/bin:$PATH"
