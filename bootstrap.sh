@@ -88,25 +88,30 @@ fi
 # ---------------------------------------------------------------- bifrost ----
 # pi/.pi/agent/settings.json declares npm:${NPM_SCOPE}/pi-bifrost, so Pi installs
 # the gateway extension itself on the next start. No WayveCode clone needed.
-# settings.json lists the npm package first and ./packages/pi-bifrost second.
-# The second entry is a gitignored symlink into a WayveCode checkout, kept only
-# while the package is unpublished; exactly one of the two ever resolves, and
-# this script removes the symlink as soon as npm can serve the package.
+# settings.json points at ./packages/pi-bifrost, a gitignored symlink into a
+# WayveCode checkout, because @wayve-agents/pi-bifrost is not published yet.
+# Pi warns on every start about a package it cannot install, so the npm source
+# is left out of settings.json until the registry can actually serve it; this
+# script checks on each run and prints the one-line switch when that happens.
 local_link="$HOME/.pi/agent/packages/pi-bifrost"
 local_src="$WAYVECODE_DIR/wayve/agents/harness-extensions/pi-bifrost"
 mkdir -p "$(dirname "$local_link")"
 
-if [[ -n $token ]] && command -v npm >/dev/null && npm view "${NPM_SCOPE}/pi-bifrost" version >/dev/null 2>&1; then
-  say "bifrost published: $(npm view "${NPM_SCOPE}/pi-bifrost" version); using the npm package"
-  rm -f "$local_link"
-elif [[ -d $local_src ]]; then
-  warn "${NPM_SCOPE}/pi-bifrost is not published yet; linking the WayveCode checkout"
+if [[ -d $local_src ]]; then
+  say "linking bifrost from $WAYVECODE_DIR"
   ln -sfn "$local_src" "$local_link"
   command -v pnpm >/dev/null &&
     pnpm -C "$WAYVECODE_DIR/wayve/agents" install --frozen-lockfile --ignore-scripts >/dev/null
 else
-  warn "no bifrost source: package unpublished and no checkout at $WAYVECODE_DIR"
-  warn "clone WayveCode and re-run this script, or Pi will start without model access"
+  warn "no bifrost source: no WayveCode checkout at $WAYVECODE_DIR"
+  warn "clone it and re-run this script, or Pi starts without model access"
+fi
+
+if [[ -n $token ]] && command -v npm >/dev/null &&
+   version="$(npm view "${NPM_SCOPE}/pi-bifrost" version 2>/dev/null)" && [[ -n $version ]]; then
+  say "${NPM_SCOPE}/pi-bifrost ${version} is published now - drop the checkout dependency:"
+  printf '      pi install npm:%s/pi-bifrost@^%s && pi remove ./packages/pi-bifrost\n' \
+    "$NPM_SCOPE" "$version"
 fi
 
 if command -v pi >/dev/null; then

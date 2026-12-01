@@ -162,7 +162,7 @@ whether "Coder VM" may control iTerm; allow it.
 |---|---|---|
 | Pi user settings | `pi/.pi/agent/settings.json` | linked to `~/.pi/agent/settings.json` |
 | Agent skills | `agents/.agents/skills/<name>/SKILL.md` | linked into `~/.agents/skills/`, and symlinked on to `~/.claude/skills/` by `bootstrap.sh` for Claude Code |
-| Bifrost extension | not in this repo | installed by Pi from Artifactory: `npm:@wayve-agents/pi-bifrost` |
+| Bifrost extension | not in this repo | `~/.pi/agent/packages/pi-bifrost`, a gitignored symlink created by `bootstrap.sh` |
 
 Everything else under `~/.pi/agent` (`auth.json`, `mcp-auth.json`, `trust.json`,
 `sessions/`, `install/`, `npm/`) is machine state and is gitignored. `install.sh`
@@ -170,20 +170,25 @@ pre-creates `~/.pi/agent` so stow links the single settings file instead of
 folding the whole directory into this repo.
 
 Bifrost is the organisation's gateway to models and MCP tools, so Pi is useless
-without it. It is consumed as a published npm package rather than a path into a
-WayveCode checkout, so these dotfiles do not assume where (or whether) that
-monorepo is cloned. Pi does not expand environment variables in settings paths,
-which is why the machine-specific part is the npm token, not the package path:
+without it. The intended source is the published npm package
+`@wayve-agents/pi-bifrost`, which would make these dotfiles independent of where
+(or whether) WayveCode is cloned. **It is not published yet**, and Pi warns on
+every start about a package it cannot install, so `settings.json` points at
+`./packages/pi-bifrost` instead: a gitignored symlink into a WayveCode checkout,
+created by `bootstrap.sh` (override the location with `WAYVECODE_DIR`). Pi does
+not expand environment variables in settings paths, which is why the symlink
+exists at all. Each run re-checks the registry and prints the switch when the
+package appears:
 
 ```bash
-echo 'export WAYVE_NPM_TOKEN="paste-token-here"' >> ~/.zshrc.local   # never committed
-exec zsh && ~/workspace/dotfiles/bootstrap.sh
+pi install npm:@wayve-agents/pi-bifrost@^0.1.0 && pi remove ./packages/pi-bifrost
 ```
 
-`~/.npmrc` is written (not stowed) by `bootstrap.sh`: it maps the `@wayve-agents`
-scope to Artifactory and references `${WAYVE_NPM_TOKEN}`, which npm expands at
-install time. It stays a real 0600 file because WayveCode's `artifactory_login.py`
-rewrites it in place and the token must never reach git.
+`~/.npmrc` is written (not stowed) by `bootstrap.sh`, which reads the Artifactory
+token from 1Password (`op://Employee/Artifactory/credential`) so no secret lands
+in a shell profile; `WAYVE_NPM_TOKEN` overrides it for headless machines. It
+stays a real 0600 file because WayveCode's `artifactory_login.py` rewrites it in
+place and the token must never reach git.
 
 To add a skill, drop a directory with a `SKILL.md` into `agents/.agents/skills/`
 and re-run `./install.sh agents`.
