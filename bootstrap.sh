@@ -11,12 +11,17 @@
 #   DOTFILES_DIR     where to clone/find this repo   (default ~/workspace/dotfiles)
 #   DOTFILES_REMOTE  git remote to clone from
 #   DOTFILES_BRANCH  branch to clone                 (default macos)
-#   WAYVE_NPM_TOKEN  Artifactory npm token; read by npm from ~/.npmrc at install time
+#   WAYVE_NPM_TOKEN  Artifactory npm token; otherwise read from 1Password
+#   WAYVECODE_DIR    WayveCode checkout, used only until pi-bifrost is published
 set -euo pipefail
 
 DOTFILES_DIR="${DOTFILES_DIR:-$HOME/workspace/dotfiles}"
 DOTFILES_REMOTE="${DOTFILES_REMOTE:-git@github.com:wassimkassem-jp-sre/dotfiles.git}"
 DOTFILES_BRANCH="${DOTFILES_BRANCH:-macos}"
+
+WAYVECODE_DIR="${WAYVECODE_DIR:-$HOME/workspace/WayveCode}"
+OP_ACCOUNT="${OP_ACCOUNT:-wayve.1password.eu}"
+OP_TOKEN_REF="${OP_TOKEN_REF:-op://Employee/Artifactory/credential}"
 
 ARTIFACTORY_HOST="artifactory.sso.azr.wayve.ai"
 NPM_REGISTRY="https://${ARTIFACTORY_HOST}/artifactory/api/npm/manual-ui-releases/"
@@ -50,40 +55,58 @@ say "linking packages with stow"
 
 # ------------------------------------------------- artifactory npm access ----
 # ~/.npmrc stays a real, 0600 file and is never stowed: `artifactory_login.py`
-# in WayveCode rewrites it in place, and the token itself must not reach git.
-# Only the scope -> registry mapping and an env-var reference live here; npm
-# expands ${WAYVE_NPM_TOKEN} at install time.
-auth_line="//${ARTIFACTORY_HOST}/artifactory/api/npm/manual-ui-releases/:_authToken=\${WAYVE_NPM_TOKEN}"
+# in WayveCode rewrites it in place, and the token must not reach git. The
+# token comes from 1Password so nothing secret is stored in a shell profile;
+# $WAYVE_NPM_TOKEN still wins when it is set, for CI and headless machines.
+token="${WAYVE_NPM_TOKEN:-}"
+if [[ -z $token ]] && command -v op >/dev/null; then
+  say "reading the Artifactory token from 1Password"
+  token="$(op read --account "$OP_ACCOUNT" --no-newline "$OP_TOKEN_REF" 2>/dev/null || true)"
+fi
+
 registry_line="${NPM_SCOPE}:registry=${NPM_REGISTRY}"
+auth_path="//${ARTIFACTORY_HOST}/artifactory/api/npm/manual-ui-releases/:_authToken="
 touch "$NPMRC" && chmod 600 "$NPMRC"
-for line in "$registry_line" "$auth_line"; do
-  grep -qxF "$line" "$NPMRC" || printf '%s\n' "$line" >> "$NPMRC"
-done
-
-if [[ -z ${WAYVE_NPM_TOKEN:-} ]] && ! grep -q "_authToken=[^$]" "$NPMRC"; then
-  warn "WAYVE_NPM_TOKEN is not set, so Pi cannot install ${NPM_SCOPE}/pi-bifrost."
+if [[ -n $token ]]; then
+  # Replace any previous value rather than appending a second auth line.
+  tmp="$(mktemp)"; chmod 600 "$tmp"
+  grep -v -e "^${NPM_SCOPE}:registry=" -e "^${auth_path}" "$NPMRC" > "$tmp" || true
+  printf '%s\n%s%s\n' "$registry_line" "$auth_path" "$token" >> "$tmp"
+  mv "$tmp" "$NPMRC"
+else
+  grep -qxF "$registry_line" "$NPMRC" || printf '%s\n' "$registry_line" >> "$NPMRC"
+  warn "no Artifactory token, so Pi cannot install ${NPM_SCOPE}/pi-bifrost from npm."
   cat >&2 <<EOF
-  Get a token from https://${ARTIFACTORY_HOST} (profile -> Generate Identity Token),
-  then keep it out of git, in the machine-local file this repo's zshrc sources:
+  Install the 1Password CLI and sign in (the token lives at ${OP_TOKEN_REF}):
 
-    echo 'export WAYVE_NPM_TOKEN="paste-token-here"' >> ~/.zshrc.local
-    exec zsh
+    brew install --cask 1password-cli && op signin
 
-  Re-run this script afterwards.
+  Or export WAYVE_NPM_TOKEN yourself, then re-run this script.
 EOF
 fi
 
 # ---------------------------------------------------------------- bifrost ----
 # pi/.pi/agent/settings.json declares npm:${NPM_SCOPE}/pi-bifrost, so Pi installs
 # the gateway extension itself on the next start. No WayveCode clone needed.
-if command -v npm >/dev/null && [[ -n ${WAYVE_NPM_TOKEN:-} ]]; then
-  if npm view "${NPM_SCOPE}/pi-bifrost" version >/dev/null 2>&1; then
-    say "bifrost package reachable: $(npm view "${NPM_SCOPE}/pi-bifrost" version)"
-  else
-    warn "cannot resolve ${NPM_SCOPE}/pi-bifrost from ${NPM_REGISTRY}"
-    warn "if it is not published yet, install from a WayveCode checkout instead:"
-    warn "  pi install ./wayve/agents/harness-extensions/pi-bifrost"
-  fi
+# settings.json lists the npm package first and ./packages/pi-bifrost second.
+# The second entry is a gitignored symlink into a WayveCode checkout, kept only
+# while the package is unpublished; exactly one of the two ever resolves, and
+# this script removes the symlink as soon as npm can serve the package.
+local_link="$HOME/.pi/agent/packages/pi-bifrost"
+local_src="$WAYVECODE_DIR/wayve/agents/harness-extensions/pi-bifrost"
+mkdir -p "$(dirname "$local_link")"
+
+if [[ -n $token ]] && command -v npm >/dev/null && npm view "${NPM_SCOPE}/pi-bifrost" version >/dev/null 2>&1; then
+  say "bifrost published: $(npm view "${NPM_SCOPE}/pi-bifrost" version); using the npm package"
+  rm -f "$local_link"
+elif [[ -d $local_src ]]; then
+  warn "${NPM_SCOPE}/pi-bifrost is not published yet; linking the WayveCode checkout"
+  ln -sfn "$local_src" "$local_link"
+  command -v pnpm >/dev/null &&
+    pnpm -C "$WAYVECODE_DIR/wayve/agents" install --frozen-lockfile --ignore-scripts >/dev/null
+else
+  warn "no bifrost source: package unpublished and no checkout at $WAYVECODE_DIR"
+  warn "clone WayveCode and re-run this script, or Pi will start without model access"
 fi
 
 if command -v pi >/dev/null; then

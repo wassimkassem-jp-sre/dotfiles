@@ -13,4 +13,5 @@ pi/.pi/agent/install/
 pi/.pi/agent/bin/
 pi/.pi/agent/tmp/
 pi/.pi/agent/npm/
+pi/.pi/agent/packages/
 pi/.pi/agent/node_modules/
