@@ -2,5 +2,6 @@
   "$schema": "https://pi.dev/schemas/settings.schema.json",
   "packages": [
     "./packages/pi-bifrost"
-  ]
+  ],
+  "lastChangelogVersion": "1.7.0"
 }
