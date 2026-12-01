@@ -1,0 +1,32 @@
+#!/usr/bin/env bash
+# term-here: open a new iTerm window on the AeroSpace workspace you're on.
+# Bound to alt-enter in aerospace.toml. (New iTerm windows otherwise go to
+# workspace T, by the on-window-detected rule there.) macOS only.
+set -euo pipefail
+export PATH="/opt/homebrew/bin:/usr/local/bin:$PATH"
+
+[[ $(uname) == Darwin ]] || { echo "term-here: macOS only" >&2; exit 1; }
+
+iterm=com.googlecode.iterm2
+ids() { aerospace list-windows --monitor all --app-bundle-id "$iterm" --format '%{window-id}' 2>/dev/null || true; }
+
+ws=$(aerospace list-workspaces --focused)
+before=$(ids)
+
+# Starts iTerm too if it isn't running.
+osascript -e 'tell application "iTerm" to create window with default profile' >/dev/null
+
+# Find the new window by its id (a just-launched iTerm may not have focus yet).
+id=
+for _ in $(seq 50); do
+  id=$(ids | grep -vxF -f <(printf '%s\n' "$before") | head -1 || true)
+  [[ -n $id ]] && break
+  sleep 0.1
+done
+[[ -n $id ]] || { echo "term-here: the iTerm window didn't appear" >&2; exit 1; }
+
+# The T rule runs when AeroSpace first sees the window; move it back after.
+sleep 0.2
+aerospace move-node-to-workspace --window-id "$id" "$ws"
+aerospace workspace "$ws"
+aerospace focus --window-id "$id"

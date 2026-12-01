@@ -8,6 +8,7 @@
 # need sudo. Everything else goes into ~/.local without sudo, because apt's
 # versions are too old (NvChad needs nvim 0.10+):
 #   nvim, lazygit, gh, fzf, zoxide, node (for Mason's language servers)
+# Also links the Bifrost extension Pi needs (from a WayveCode checkout).
 set -euo pipefail
 
 upgrade=false
@@ -97,6 +98,31 @@ if need node; then
 else
   say "node already installed"
 fi
+
+# --- Pi ----------------------------------------------------------------------
+# ./install.sh links pi/ (settings.json) and agents/ (skills). These must be
+# real directories first, or stow folds them into links into this repo and Pi
+# then writes its credentials and sessions inside the git working tree.
+mkdir -p "$HOME/.pi/agent/packages" "$HOME/.agents/skills"
+
+# settings.json loads ./packages/pi-bifrost (the gateway Pi needs for any model
+# access): a gitignored link into a WayveCode checkout, as on the macos branch.
+if [[ -z ${WAYVECODE_DIR:-} ]]; then
+  WAYVECODE_DIR=$HOME/workspace/WayveCode
+  [[ -d /workspace/WayveCode ]] && WAYVECODE_DIR=/workspace/WayveCode   # Coder VMs
+fi
+bifrost_src="$WAYVECODE_DIR/wayve/agents/harness-extensions/pi-bifrost"
+if [[ -d $bifrost_src ]]; then
+  say "linking pi-bifrost from $WAYVECODE_DIR"
+  ln -sfn "$bifrost_src" "$HOME/.pi/agent/packages/pi-bifrost"
+  if command -v pnpm >/dev/null; then
+    pnpm -C "$WAYVECODE_DIR/wayve/agents" install --frozen-lockfile --ignore-scripts >/dev/null ||
+      warn "pnpm install failed in $WAYVECODE_DIR/wayve/agents; pi-bifrost may not load"
+  fi
+else
+  warn "no WayveCode checkout at $WAYVECODE_DIR (set WAYVECODE_DIR): Pi will have no model access"
+fi
+command -v pi >/dev/null || warn "pi is not installed; install it, then run 'pi' and '/login bifrost'"
 
 # --- checks -------------------------------------------------------------------
 if command -v tmux >/dev/null; then

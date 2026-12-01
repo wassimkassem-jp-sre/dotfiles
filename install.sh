@@ -41,6 +41,9 @@ if $move_aside; then
   # ~/.gnupg must stay a real, private directory, so stow links only the files
   # inside it instead of turning the whole directory into a link.
   if [[ -d gnupg ]]; then mkdir -p -m 700 "$HOME/.gnupg"; fi
+  # Same for ~/.pi/agent: pi writes auth.json, sessions and its own installs
+  # there, and a folded directory link would put those inside this repo.
+  if [[ -d pi ]]; then mkdir -p "$HOME/.pi/agent"; fi
 fi
 
 stow --verbose=1 --restow ${flags[@]+"${flags[@]}"} "${pkgs[@]}"

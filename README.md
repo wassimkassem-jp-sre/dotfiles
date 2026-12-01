@@ -64,12 +64,24 @@ On the Mac, turn on iTerm → Settings → General → Selection →
 
 ## Keeping the branches in sync
 
-`nvim`, `tmux`, `bin` and `install.sh` are the same files on both branches. After changing
-them on one branch, copy them to the other:
+`nvim`, `tmux`, `bin`, `pi`, `agents` and `install.sh` are the same files on both branches.
+After changing them on one branch, copy them to the other:
 
 ```bash
-git checkout macos -- nvim tmux bin install.sh   # run on the linux branch
+git checkout macos -- nvim tmux bin pi agents install.sh   # run on the linux branch
 ```
+
+The `ssh` / `scp` functions in `zsh/.zshrc` (`proxy+<vehicle>`, terminal reset) are also
+the same on both branches; copy that block by hand.
+
+## Pi
+
+`pi/` holds Pi's `settings.json` and `agents/` the agent skills; `./install.sh` links both.
+`settings.json` loads `./packages/pi-bifrost`, a link `bootstrap.sh` makes into a WayveCode
+checkout (`/workspace/WayveCode` on Coder, else `~/workspace/WayveCode`; override with
+`WAYVECODE_DIR`). Pi itself is not installed by `bootstrap.sh`. After installing it, run
+`pi` and then `/login bifrost`. Everything else under `~/.pi/agent` is machine state and
+is gitignored.
 
 ## Coder notes
 
