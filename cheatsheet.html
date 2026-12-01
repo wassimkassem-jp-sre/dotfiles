@@ -135,7 +135,7 @@
         <tr><td class="k"><kbd>⌥</kbd><kbd>/</kbd></td><td>Tiles layout (press again: flip horizontal/vertical)</td></tr>
         <tr><td class="k"><kbd>⌥</kbd><kbd>,</kbd></td><td>Accordion layout</td></tr>
         <tr><td class="k"><kbd>⌥</kbd><kbd>-</kbd> <span class="or">/</span> <kbd>⌥</kbd><kbd>^</kbd></td><td>Shrink / grow (JIS <kbd>^</kbd> = US <kbd>=</kbd>)</td></tr>
-        <tr><td class="k"><kbd>⌥</kbd><kbd>↩</kbd></td><td>New iTerm window</td></tr>
+        <tr><td class="k"><kbd>⌥</kbd><kbd>↩</kbd></td><td>New iTerm window on this workspace</td></tr>
       </table>
     </section>
 
@@ -181,6 +181,7 @@
       <h3>When things go wrong</h3>
       <table>
         <tr><td colspan="2">Shortcuts type letters → quit AeroSpace from the menu bar and reopen it (reload isn't enough).</td></tr>
+        <tr><td colspan="2">Still typing letters → an app holds secure keyboard input (Terminal / iTerm "Secure Keyboard Entry", a password prompt). Find it: <code>ioreg -l -w 0 | grep SecureInputPID</code> then <code>ps -p &lt;pid&gt;</code></td></tr>
         <tr><td colspan="2">Window on the wrong workspace → <code>aerospace run-callback --for-every-window on-window-detected</code></td></tr>
       </table>
     </section>

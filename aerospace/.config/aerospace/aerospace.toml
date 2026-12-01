@@ -88,8 +88,9 @@ alt-minus = 'resize smart -50'
 alt-equal = 'resize smart +50'
 alt-r = 'mode resize'
 
-# New iTerm window
-alt-enter = '''exec-and-forget osascript -e 'tell application "iTerm" to create window with default profile' '''
+# New iTerm window on the current workspace (bin/.local/bin/term-here; without
+# it the iTerm rule below would send the window to T)
+alt-enter = 'exec-and-forget ~/.local/bin/term-here'
 
 # Workspaces: 1-5 free-form, letters are app homes (see on-window-detected below).
 # Named by the app's first letter; on a collision, the next free letter.
