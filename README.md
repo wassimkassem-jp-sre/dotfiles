@@ -10,15 +10,19 @@ Each top-level directory is a [GNU stow](https://www.gnu.org/software/stow/) pac
 | `aerospace` | `~/.config/aerospace/aerospace.toml`       |
 | `nvim`      | `~/.config/nvim` (NvChad v2.5 starter)     |
 | `bin`       | `~/.local/bin/tmux-sessionizer`, `review`  |
+| `pi`        | `~/.pi/agent/settings.json` (Pi CLI config)  |
+| `agents`    | `~/.agents/skills/` (AI agent skills)        |
 
 ## Install on a new Mac
 
 ```bash
-git clone -b macos git@github.com:wassimkassem-jp-sre/dotfiles.git ~/workspace/dotfiles
+curl -fsSL https://raw.githubusercontent.com/wassimkassem-jp-sre/dotfiles/macos/bootstrap.sh | bash
 brew bundle --file ~/workspace/dotfiles/Brewfile
-~/workspace/dotfiles/install.sh       # stow every package (target is ~, see .stowrc)
 ~/workspace/dotfiles/build-apps.sh    # Spotlight launchers in ~/Applications (Coder VM.app)
 ```
+
+`bootstrap.sh` clones this repo, stows every package and wires up Pi's Bifrost
+extension; it is safe to re-run. To stow only, use `install.sh` as before.
 
 oh-my-zsh and powerlevel10k are installed separately (see their docs).
 If a real file already exists where a link should go, `install.sh` moves it to
@@ -151,3 +155,35 @@ whether "Coder VM" may control iTerm; allow it.
 
 - `~/host_aliases` — host shortnames exported by `.zshrc`
 - `~/.zshrc.local` — machine-specific settings or secrets, sourced last
+
+## AI tooling (Pi, Claude, agent skills)
+
+| What | Where it lives | Why |
+|---|---|---|
+| Pi user settings | `pi/.pi/agent/settings.json` | linked to `~/.pi/agent/settings.json` |
+| Agent skills | `agents/.agents/skills/<name>/SKILL.md` | linked into `~/.agents/skills/`, and symlinked on to `~/.claude/skills/` by `bootstrap.sh` for Claude Code |
+| Bifrost extension | not in this repo | installed by Pi from Artifactory: `npm:@wayve-agents/pi-bifrost` |
+
+Everything else under `~/.pi/agent` (`auth.json`, `mcp-auth.json`, `trust.json`,
+`sessions/`, `install/`, `npm/`) is machine state and is gitignored. `install.sh`
+pre-creates `~/.pi/agent` so stow links the single settings file instead of
+folding the whole directory into this repo.
+
+Bifrost is the organisation's gateway to models and MCP tools, so Pi is useless
+without it. It is consumed as a published npm package rather than a path into a
+WayveCode checkout, so these dotfiles do not assume where (or whether) that
+monorepo is cloned. Pi does not expand environment variables in settings paths,
+which is why the machine-specific part is the npm token, not the package path:
+
+```bash
+echo 'export WAYVE_NPM_TOKEN="paste-token-here"' >> ~/.zshrc.local   # never committed
+exec zsh && ~/workspace/dotfiles/bootstrap.sh
+```
+
+`~/.npmrc` is written (not stowed) by `bootstrap.sh`: it maps the `@wayve-agents`
+scope to Artifactory and references `${WAYVE_NPM_TOKEN}`, which npm expands at
+install time. It stays a real 0600 file because WayveCode's `artifactory_login.py`
+rewrites it in place and the token must never reach git.
+
+To add a skill, drop a directory with a `SKILL.md` into `agents/.agents/skills/`
+and re-run `./install.sh agents`.

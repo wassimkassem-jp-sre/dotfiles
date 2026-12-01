@@ -1,0 +1,6 @@
+{
+  "$schema": "https://pi.dev/schemas/settings.schema.json",
+  "packages": [
+    "npm:@wayve-agents/pi-bifrost@^0.1.0"
+  ]
+}

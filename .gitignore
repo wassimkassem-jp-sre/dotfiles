@@ -1,3 +1,16 @@
 .DS_Store
 # tmux plugins are installed by TPM at runtime
 tmux/.config/tmux/plugins/
+# Pi writes credentials, sessions and its own installs into ~/.pi/agent.
+# Only hand-written config belongs in this repo; everything below is machine
+# state and must never be committed (auth.json holds API keys and OAuth).
+pi/.pi/agent/auth.json
+pi/.pi/agent/mcp-auth.json
+pi/.pi/agent/trust.json
+pi/.pi/agent/*-store.json
+pi/.pi/agent/sessions/
+pi/.pi/agent/install/
+pi/.pi/agent/bin/
+pi/.pi/agent/tmp/
+pi/.pi/agent/npm/
+pi/.pi/agent/node_modules/
