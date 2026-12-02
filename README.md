@@ -74,6 +74,18 @@ git checkout macos -- nvim tmux bin pi agents install.sh   # run on the linux br
 The `ssh` / `scp` functions in `zsh/.zshrc` (`proxy+<vehicle>`, terminal reset) are also
 the same on both branches; copy that block by hand.
 
+The `ssh` / `scp` functions in `zsh/.zshrc` (`proxy+<vehicle>`, terminal reset) are also
+the same on both branches; copy that block by hand.
+
+## Vehicles
+
+`ssh proxy+<vehicle>` / `scp file proxy+<vehicle>:path` go through the vehicle ssh proxy. The
+key stays in 1Password on the Mac and is forwarded (`Host coder.* ForwardAgent yes` in the
+Mac's `~/.ssh/config`), so this only works while connected from the Mac. `bootstrap.sh`
+installs the public key (`ssh/id_wassim.pub`), the `~/.ssh/config` entry and
+`VEHICLE_SSH_USER` in `~/.zshrc.local`. In a tmux session that outlived the connection:
+`export SSH_AUTH_SOCK=$(ls -t /tmp/auth-agent*/listener.sock | head -1)`.
+
 ## Pi
 
 `pi/` holds Pi's `settings.json` and `agents/` the agent skills; `./install.sh` links both.

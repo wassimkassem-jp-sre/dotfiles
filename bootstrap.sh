@@ -8,7 +8,8 @@
 # need sudo. Everything else goes into ~/.local without sudo, because apt's
 # versions are too old (NvChad needs nvim 0.10+):
 #   nvim, lazygit, gh, fzf, zoxide, node (for Mason's language servers)
-# Also links the Bifrost extension Pi needs (from a WayveCode checkout).
+# Also links the Bifrost extension Pi needs (from a WayveCode checkout) and
+# sets up `ssh proxy+<vehicle>` (ssh config, public key, VEHICLE_SSH_USER).
 set -euo pipefail
 
 upgrade=false
@@ -123,6 +124,32 @@ else
   warn "no WayveCode checkout at $WAYVECODE_DIR (set WAYVECODE_DIR): Pi will have no model access"
 fi
 command -v pi >/dev/null || warn "pi is not installed; install it, then run 'pi' and '/login bifrost'"
+
+# --- vehicle ssh proxy ---------------------------------------------------------
+# `ssh proxy+<vehicle>` (zsh/.zshrc) logs in to the proxy as <wayve user>:<vehicle>
+# with the key held by the 1Password agent on the Mac, forwarded over the Coder
+# connection (Host coder.* ForwardAgent yes in the Mac's ~/.ssh/config). Only
+# the public half lives here, so ssh offers just this key: the proxy closes the
+# connection on the first wrong one. The local account is firstlast, the proxy
+# wants first.last, hence VEHICLE_SSH_USER.
+VEHICLE_SSH_USER=${VEHICLE_SSH_USER:-wassim.kassem}
+mkdir -p "$HOME/.ssh" && chmod 700 "$HOME/.ssh"
+install -m 644 "$(dirname "$0")/ssh/id_wassim.pub" "$HOME/.ssh/id_wassim.pub"
+if ! grep -qs 'vehicle-ssh.azr.internal.wayve.ai' "$HOME/.ssh/config"; then
+  say "adding the vehicle ssh proxy to ~/.ssh/config"
+  cat >> "$HOME/.ssh/config" <<'SSHCONF'
+# Vehicle ssh proxy (`ssh proxy+<vehicle>`, see ~/.zshrc and bootstrap.sh).
+Match host vehicle-ssh.azr.internal.wayve.ai
+  IdentityFile ~/.ssh/id_wassim.pub
+  IdentitiesOnly yes
+SSHCONF
+  chmod 600 "$HOME/.ssh/config"
+fi
+if ! grep -qs '^export VEHICLE_SSH_USER=' "$HOME/.zshrc.local"; then
+  say "setting VEHICLE_SSH_USER=$VEHICLE_SSH_USER in ~/.zshrc.local"
+  printf '\n# Wayve user name for the vehicle ssh proxy (local account is %s).\nexport VEHICLE_SSH_USER=%s\n' \
+    "$USER" "$VEHICLE_SSH_USER" >> "$HOME/.zshrc.local"
+fi
 
 # --- checks -------------------------------------------------------------------
 if command -v tmux >/dev/null; then
