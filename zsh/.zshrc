@@ -134,13 +134,17 @@ _term_reset() {
 # routes on the username (<you>:<vehicle>). ssh_config can't build that name
 # from the host, so any `proxy+<vehicle>` argument is rewritten here. Other
 # settings for the proxy host (IdentityFile, ...) still come from ~/.ssh/config.
+# The proxy wants the Wayve user name (first.last); where the local account is
+# called something else (Coder VMs: firstlast), set VEHICLE_SSH_USER in
+# ~/.zshrc.local.
 VEHICLE_SSH_PROXY_HOST=vehicle-ssh.azr.internal.wayve.ai
+: ${VEHICLE_SSH_USER:=$USER}
 _vehicle_ssh_args() {
   local arg
   REPLY=()
   for arg in "$@"; do
     if [[ $arg == proxy+?* ]]; then
-      REPLY+=("${USER}:${arg#proxy+}@${VEHICLE_SSH_PROXY_HOST}")
+      REPLY+=("${VEHICLE_SSH_USER}:${arg#proxy+}@${VEHICLE_SSH_PROXY_HOST}")
     else
       REPLY+=("$arg")
     fi
@@ -174,7 +178,7 @@ scp() {
     fi
   done
   if [[ -n $vehicle ]]; then
-    command scp -o "User=${USER}:${vehicle}" "${args[@]}"
+    command scp -o "User=${VEHICLE_SSH_USER}:${vehicle}" "${args[@]}"
   else
     command scp "$@"
   fi
