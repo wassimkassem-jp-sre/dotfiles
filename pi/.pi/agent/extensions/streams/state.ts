@@ -33,6 +33,8 @@ export interface StreamRecord {
 	model?: string;
 	thinking?: ThinkingLevel;
 	tools?: string[];
+	/** quay task this stream works on */
+	taskId?: number;
 	createdAt: number;
 }
 
@@ -113,6 +115,7 @@ export function saveRegistry(): void {
 		model: s.model,
 		thinking: s.thinking,
 		tools: s.tools,
+		taskId: s.taskId,
 		createdAt: s.createdAt,
 	}));
 	try {

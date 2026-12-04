@@ -24,13 +24,14 @@ import {
 	stopAll,
 	stopStream,
 } from "./manager.ts";
+import { taskProtocolSection } from "../quay/client.ts";
 import { createOverlay } from "./overlay.ts";
 import { loadRegistry, shared, type Stream } from "./state.ts";
 
 const THINKING_LEVELS = ["off", "minimal", "low", "medium", "high", "xhigh", "max"] as const;
 
 function summarize(s: Stream): string {
-	const where = s.worktree ? `${s.worktree.path} (${s.worktree.branch})` : s.cwd;
+	const where = `${s.worktree ? `${s.worktree.path} (${s.worktree.branch})` : s.cwd}${s.taskId ? `, quay #${s.taskId}` : ""}`;
 	const extra = s.lastError ? ` error="${s.lastError}"` : s.lastActivity ? ` last="${s.lastActivity}"` : "";
 	return `${s.name}: ${s.state} — ${where}${extra}`;
 }
@@ -79,6 +80,12 @@ export default function (pi: ExtensionAPI) {
 		updateFooter();
 	});
 
+	// When the TUI sits inside a stream that owns a quay task, keep the task protocol in the prompt.
+	pi.on("before_agent_start", async (event, ctx) => {
+		const here = currentStream(ctx);
+		if (here?.taskId) event.systemPromptOptions.sections.quay_task = taskProtocolSection(here.taskId, here.name);
+	});
+
 	pi.on("session_shutdown", async (event) => {
 		if (event.reason === "quit") await stopAll();
 	});
@@ -94,20 +101,23 @@ export default function (pi: ExtensionAPI) {
 		description: [
 			"Manage parallel background work streams. Each stream is an independent pi session running in its own git worktree",
 			"(<repo>-streams/<name>, branch streams/<name>) with its own context window. Results do not flow back; the user",
-			"inspects streams via the /streams dashboard. Actions: start (name, task, optional agent/model/thinking/tools/worktree),",
+			"inspects streams via the /streams dashboard and the quay kanban, where every stream is tracked as a task.",
+			"Actions: start (name, task text and/or taskId of a quay task, optional agent/model/thinking/tools/worktree),",
 			"send (name, message, optional mode steer|followUp), interrupt (name), stop (name), remove (name, optional deleteWorktree),",
 			`list. Agent profiles available: ${agentList()}.`,
 		].join(" "),
 		promptSnippet: "Start, message, stop or list parallel background work streams (separate pi sessions in git worktrees)",
 		promptGuidelines: [
 			"Use stream with action start when the user asks to kick off, spawn, start or run a task in parallel, in the background, as a separate stream or as a subagent. Choose a short kebab-case name from the task and pass the user's full instructions, including any branch or base they mention, as the task.",
+			"When the user refers to a quay task (\"work on #42\", \"pick up task 42 in a stream\"), pass taskId instead of restating the task; the stream reads the task itself. Extra instructions can still go in task.",
 			"After stream start, do not wait for, poll or summarize the stream; tell the user it is running and that /streams opens the dashboard.",
 			"Use stream with action send when the user wants to tell an existing stream something; use action interrupt or stop when they ask to stop one.",
 		],
 		parameters: Type.Object({
 			action: StringEnum(["start", "send", "interrupt", "stop", "remove", "list"] as const),
 			name: Type.Optional(Type.String({ description: "Stream name (kebab-case)" })),
-			task: Type.Optional(Type.String({ description: "start: the full task for the stream" })),
+			task: Type.Optional(Type.String({ description: "start: the full task for the stream (optional when taskId is given)" })),
+			taskId: Type.Optional(Type.Number({ description: "start: quay task id to work on" })),
 			message: Type.Optional(Type.String({ description: "send: message to deliver to the stream" })),
 			mode: Type.Optional(StringEnum(["steer", "followUp"] as const)),
 			agent: Type.Optional(Type.String({ description: "start: agent profile name from ~/.pi/agent/agents" })),
@@ -135,10 +145,11 @@ export default function (pi: ExtensionAPI) {
 					return text([...S.streams.values()].map(summarize).join("\n"));
 				}
 				case "start": {
-					if (!params.name || !params.task) throw new Error("start requires name and task");
+					if (!params.name || (!params.task && !params.taskId)) throw new Error("start requires name and task or taskId");
 					const s = await startStream(pi, ctx, {
 						name: params.name,
 						task: params.task,
+						taskId: params.taskId,
 						agent: params.agent,
 						model: params.model,
 						thinking: params.thinking as ThinkingLevel | undefined,
@@ -146,7 +157,7 @@ export default function (pi: ExtensionAPI) {
 						worktree: params.worktree,
 					});
 					return text(
-						`Started stream "${s.name}" in ${s.worktree ? `${s.worktree.path} (branch ${s.worktree.branch})` : s.cwd}. It runs in the background; the user can open it with /streams.`,
+						`Started stream "${s.name}" in ${s.worktree ? `${s.worktree.path} (branch ${s.worktree.branch})` : s.cwd}${s.taskId ? `, tracked as quay task #${s.taskId}` : " (quay not reachable, untracked)"}. It runs in the background; the user can open it with /streams.`,
 					);
 				}
 				case "send": {

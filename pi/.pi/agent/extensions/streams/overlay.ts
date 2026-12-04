@@ -91,7 +91,7 @@ export function createOverlay(ctx: ExtensionCommandContext) {
 				if (list.length === 0) {
 					lines.push(row(theme.fg("dim", '  none yet — ask the hub: "start a stream that …"')));
 				}
-				const nameW = Math.min(18, Math.max(6, ...list.map((r) => (r.kind === "stream" ? r.stream.name.length : 3))));
+				const nameW = Math.min(24, Math.max(6, ...list.map((r) => (r.kind === "stream" ? r.stream.name.length + (r.stream.taskId ? String(r.stream.taskId).length + 2 : 0) : 3))));
 				const stateW = 11;
 				const costW = 8;
 				const ageW = 4;
@@ -106,7 +106,7 @@ export function createOverlay(ctx: ExtensionCommandContext) {
 					}
 					const s = r.stream;
 					const si = STATE_ICON[s.state];
-					const nameStr = isSel ? theme.bold(s.name) : s.name;
+					const nameStr = (isSel ? theme.bold(s.name) : s.name) + (s.taskId ? theme.fg("dim", ` #${s.taskId}`) : "");
 					const stateStr = theme.fg(si.color as "accent", `${si.icon} ${s.state}`);
 					const activity = s.state === "error" && s.lastError ? theme.fg("error", s.lastError) : theme.fg("muted", s.lastActivity);
 					const cost = theme.fg("dim", s.cost > 0 ? `$${s.cost.toFixed(2)}` : "");
