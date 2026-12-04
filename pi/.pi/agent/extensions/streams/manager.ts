@@ -19,13 +19,26 @@ import {
 	streamsDir,
 	touch,
 } from "./state.ts";
+import {
+	addComment,
+	createTask,
+	getTask,
+	patchTask,
+	QUAY_TASK_ENV,
+	type QuayTask,
+	taskPrompt,
+} from "../quay/client.ts";
 import { createWorktree, gitRepoRoot, removeWorktree } from "./worktree.ts";
 
 export const CHILD_ENV = "PI_STREAMS_CHILD";
+export const NAME_ENV = "PI_STREAMS_NAME";
 
 export interface StartOptions {
 	name: string;
-	task: string;
+	/** Free-form task text. Optional when taskId is given. */
+	task?: string;
+	/** quay task to work on; its title/body/subtasks become the prompt. */
+	taskId?: number;
 	agent?: string;
 	model?: string;
 	thinking?: ThinkingLevel;
@@ -68,6 +81,29 @@ function lastAssistantText(message: unknown): string | undefined {
 		if (part.type === "text" && part.text?.trim()) return part.text.trim().replace(/\s+/g, " ").slice(0, 120);
 	}
 	return undefined;
+}
+
+// ---- quay reporting (best effort; quay may be down) -------------------------
+
+const quayStatusFor = (board: string) => (board === "oncall" ? "in_progress" : "doing");
+
+async function report(stream: Stream, patch: Record<string, unknown>, comment?: string): Promise<void> {
+	if (!stream.taskId) return;
+	try {
+		await patchTask(stream.taskId, { ...patch, author: `stream:${stream.name}` });
+		if (comment) await addComment(stream.taskId, comment, `stream:${stream.name}`);
+	} catch {
+		// quay unreachable or task deleted: do not disturb the stream
+	}
+}
+
+async function finalSummary(client: StreamClient): Promise<string | undefined> {
+	try {
+		const data = await client.send<{ text: string | null }>({ type: "get_last_assistant_text" }, 5000);
+		return data.text?.trim() || undefined;
+	} catch {
+		return undefined;
+	}
 }
 
 /** Child UI dialogs are answered through the hub's UI. */
@@ -124,6 +160,7 @@ function attachListeners(stream: Stream, client: StreamClient): void {
 			case "agent_start":
 				stream.state = "running";
 				stream.unseen = false;
+				void report(stream, { stream_state: "running" });
 				break;
 			case "tool_execution_start":
 				stream.lastActivity = describeTool(String(rec.toolName), (rec.args as Record<string, unknown>) ?? {});
@@ -144,6 +181,13 @@ function attachListeners(stream: Stream, client: StreamClient): void {
 					stream.state = "idle";
 					stream.unseen = true;
 					const aborted = rec.aborted === true;
+					void finalSummary(client).then((summary) =>
+						report(
+							stream,
+							{ stream_state: "idle" },
+							`${aborted ? "interrupted" : "finished a run"}${summary ? `:\n\n${summary.slice(0, 2000)}` : ""}`,
+						),
+					);
 					S.ctx?.ui.notify(
 						`stream "${stream.name}" ${aborted ? "interrupted" : "finished"} — /streams to open`,
 						aborted ? "warning" : "info",
@@ -160,6 +204,7 @@ function attachListeners(stream: Stream, client: StreamClient): void {
 				} else {
 					stream.state = "error";
 					stream.lastError = `process exited (code=${String(rec.code)})${client.getStderr().trim() ? `: ${client.getStderr().trim().split("\n").slice(-3).join(" | ")}` : ""}`;
+					void report(stream, { stream_state: "error" }, `stream crashed: ${stream.lastError}`);
 					S.ctx?.ui.notify(`stream "${stream.name}" crashed`, "error");
 				}
 				break;
@@ -177,10 +222,12 @@ function childBaseArgs(ctx: ExtensionContext): string[] {
 }
 
 async function spawnChild(ctx: ExtensionContext, stream: Stream, extraArgs: string[]): Promise<StreamClient> {
+	const env: Record<string, string> = { [CHILD_ENV]: "1", [NAME_ENV]: stream.name };
+	if (stream.taskId) env[QUAY_TASK_ENV] = String(stream.taskId);
 	const client = new StreamClient({
 		cwd: stream.cwd,
 		args: [...childBaseArgs(ctx), ...extraArgs],
-		env: { [CHILD_ENV]: "1" },
+		env,
 	});
 	stream.client = client;
 	attachListeners(stream, client);
@@ -202,9 +249,20 @@ export async function startStream(pi: ExtensionAPI, ctx: ExtensionContext, opts:
 		throw new Error(`unknown agent profile "${opts.agent}". Available: ${available || "none"}`);
 	}
 
+	// Resolve the quay task: given → read it; otherwise create one so the work is tracked.
+	let quayTask: QuayTask | undefined;
+	let taskText = opts.task?.trim() ?? "";
+	if (opts.taskId) {
+		quayTask = await getTask(opts.taskId);
+		taskText = taskPrompt(quayTask) + (taskText ? `\n\nAdditional instructions from the user:\n${taskText}` : "");
+	} else if (!taskText) {
+		throw new Error("start requires task text or a taskId");
+	}
+
 	const stream: Stream = {
 		name,
-		task: opts.task,
+		task: opts.taskId ? `#${opts.taskId} ${quayTask?.title ?? ""}${opts.task ? ` — ${opts.task}` : ""}` : taskText,
+		taskId: quayTask?.id,
 		cwd: ctx.cwd,
 		agent: profile?.name,
 		model: opts.model ?? profile?.model ?? (ctx.model ? `${ctx.model.provider}/${ctx.model.id}` : undefined),
@@ -222,6 +280,26 @@ export async function startStream(pi: ExtensionAPI, ctx: ExtensionContext, opts:
 	touch(stream);
 
 	try {
+		if (!stream.taskId) {
+			try {
+				const firstLine = taskText.split("\n")[0]!.trim();
+				const created = await createTask({
+					title: firstLine.length > 80 ? `${firstLine.slice(0, 77)}…` : firstLine,
+					body: taskText,
+					board: "projects",
+					tags: ["stream"],
+					status: "doing",
+					stream_name: name,
+					stream_state: "starting",
+				});
+				stream.taskId = created.id;
+				quayTask = created;
+				taskText = taskPrompt(created);
+			} catch {
+				// quay not running: proceed untracked
+			}
+		}
+
 		if (opts.worktree !== false) {
 			const repoRoot = await gitRepoRoot(pi, ctx.cwd);
 			if (repoRoot) {
@@ -247,9 +325,19 @@ export async function startStream(pi: ExtensionAPI, ctx: ExtensionContext, opts:
 		const state = await client.send<{ sessionFile?: string }>({ type: "get_state" });
 		stream.sessionFile = state.sessionFile;
 		saveRegistry();
+		if (quayTask) {
+			await report(stream, {
+				stream_name: name,
+				stream_state: "running",
+				session_file: stream.sessionFile,
+				worktree: stream.worktree?.path ?? stream.cwd,
+				branch: stream.worktree?.branch,
+				status: quayTask.status === "done" ? undefined : quayStatusFor(quayTask.board),
+			});
+		}
 
 		stream.lastActivity = "prompted";
-		await client.send({ type: "prompt", message: opts.task });
+		await client.send({ type: "prompt", message: taskText });
 		stream.state = "running";
 		touch(stream);
 		return stream;
@@ -322,6 +410,7 @@ export async function stopStream(stream: Stream): Promise<void> {
 	await client.stop();
 	stream.client = undefined;
 	stream.state = "stopped";
+	void report(stream, { stream_state: "stopped" });
 	touch(stream);
 }
 
@@ -337,11 +426,13 @@ export async function removeStream(pi: ExtensionAPI, stream: Stream, deleteWorkt
 
 export async function stopAll(): Promise<void> {
 	const S = shared();
-	await Promise.allSettled([...S.streams.values()].map((s) => (s.client ? s.client.stop() : Promise.resolve())));
+	const running = [...S.streams.values()].filter((s) => s.client);
+	await Promise.allSettled(running.map((s) => s.client!.stop()));
 	for (const s of S.streams.values()) {
 		s.client = undefined;
 		if (s.state !== "attached") s.state = "stopped";
 	}
+	await Promise.allSettled(running.map((s) => report(s, { stream_state: "stopped" })));
 }
 
 export function currentStream(ctx: ExtensionContext): Stream | undefined {
@@ -367,6 +458,7 @@ export async function dropIn(ctx: ExtensionCommandContext, stream: Stream): Prom
 	const leaving = currentStream(ctx);
 	stream.state = "attached";
 	stream.unseen = false;
+	void report(stream, { stream_state: "attached" });
 	touch(stream);
 
 	const result = await ctx.switchSession(stream.sessionFile, {

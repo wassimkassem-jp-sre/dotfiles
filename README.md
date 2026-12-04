@@ -10,7 +10,7 @@ Each top-level directory is a [GNU stow](https://www.gnu.org/software/stow/) pac
 | `aerospace` | `~/.config/aerospace/aerospace.toml`       |
 | `nvim`      | `~/.config/nvim` (NvChad v2.5 starter)     |
 | `bin`       | `~/.local/bin/tmux-sessionizer`, `review`  |
-| `pi`        | `~/.pi/agent/settings.json`, `~/.pi/agent/extensions/` (Pi CLI config + extensions) |
+| `pi`        | `~/.pi/agent/settings.json`, `~/.pi/agent/extensions/` (`streams`, `quay`) |
 | `agents`    | `~/.agents/skills/` (AI agent skills)        |
 
 ## Install on a new Mac
