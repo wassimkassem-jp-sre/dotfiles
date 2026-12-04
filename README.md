@@ -11,6 +11,8 @@ used on Coder VMs so nvim can replace Cursor. Each top-level directory is a
 | `bin`    | `~/.local/bin/tmux-sessionizer`                    | yes, identical      |
 | `zsh`    | `~/.zshrc`, `~/.p10k.zsh` (zinit + powerlevel10k)  | no, Linux only      |
 | `gnupg`  | `~/.gnupg/gpg-agent.conf` (terminal pinentry)      | no, Linux only      |
+| `pi`     | `~/.pi/agent/settings.json`, `~/.pi/agent/extensions/` | yes, identical |
+| `agents` | `~/.agents/skills/` (AI agent skills)              | yes, identical      |
 
 ## Set up a Coder VM
 
