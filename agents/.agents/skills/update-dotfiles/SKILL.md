@@ -10,6 +10,15 @@ It has **two long-lived branches that never merge**: `macos` (the Mac) and `linu
 Shared content is kept identical by **cherry-picking** commits from one branch to the other.
 `origin` is my fork (`wassimkassem-jp-sre/dotfiles`); `upstream` is read-only.
 
+**Both branches are checked out at once as git worktrees** — never `git switch` between them:
+
+| Branch | Worktree |
+|---|---|
+| `macos` | `~/workspace/dotfiles` (the stow links in `$HOME` point here) |
+| `linux` | `~/workspace/dotfiles-linux` |
+
+Check with `git worktree list` if in doubt.
+
 ## Package map
 
 | Package | Links to | Branches |
@@ -49,15 +58,14 @@ are stowed. Never commit `auth.json`, `sessions/`, `trust.json`, `*-store.json`,
 
 5. **Propagate to the other branch — mandatory for anything in a "both" package.**
    ```bash
-   cd ~/workspace/dotfiles
-   git fetch origin
-   git switch linux && git pull --ff-only          # or macos, whichever is the other one
-   git cherry-pick <sha>...                        # the commit(s) from step 4
-   git switch -                                    # back to where you were
+   cd ~/workspace/dotfiles-linux                   # or ~/workspace/dotfiles when going linux -> macos
+   git pull --ff-only origin linux
+   git cherry-pick <sha>...                        # the commit(s) from step 4 (no -q flag; it is not accepted)
    ```
-   - If the commit also touched a platform-specific file (`README.md`, `bootstrap.sh`, `zsh/*`), cherry-pick with
-     `-n`, drop the platform-specific hunks, re-apply the same *intent* to that branch's version of the file
-     (e.g. add the same row to the linux README table), then commit with the same message.
+   - If the commit also touched a platform-specific file (`README.md`, `bootstrap.sh`, `zsh/*`), the cherry-pick
+     will usually conflict there. Resolve by taking that branch's version (`git checkout HEAD -- README.md`, or `-n` first),
+     then re-apply the same *intent* by hand (e.g. add the same row to the linux README package table, which has a
+     third "Shared with macos" column), `git add -A`, and commit/continue with the same message.
    - For conflicts in shared packages, the incoming change wins (`git checkout --theirs`), then re-check the file.
    - `install.sh` and `.gitignore` should stay byte-identical across branches; if they drift, fix both.
    - Platform-only changes (aerospace, gnupg, Brewfile…) are **not** cherry-picked.
