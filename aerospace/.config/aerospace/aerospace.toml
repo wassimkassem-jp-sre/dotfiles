@@ -164,12 +164,9 @@ alt-shift-l = ['join-with right', 'mode main']
 # Every new window of these apps is sent to its workspace when it opens
 # (on launch and for any later window). Rules apply top to bottom.
 
-# The quay window (opened by quay-workspace.sh with the quay tab active) goes
-# to Q; it must come before the generic Chrome rule.
-[[on-window-detected]]
-if.app-id = 'com.google.Chrome'
-if.window-title-regex-substring = '^quay'
-run = 'move-node-to-workspace Q'
+# quay-workspace.sh opens quay and Google Calendar as chromeless Chrome app
+# windows and moves them to Q by window id, so no rule is needed for them. Any
+# other Chrome window (including links opened from those apps) goes to C.
 
 [[on-window-detected]]
 if.app-id = 'com.google.Chrome'

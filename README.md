@@ -7,7 +7,7 @@ Each top-level directory is a [GNU stow](https://www.gnu.org/software/stow/) pac
 |-------------|--------------------------------------------|
 | `zsh`       | `~/.zshrc`, `~/.zprofile`, `~/.p10k.zsh`   |
 | `tmux`      | `~/.config/tmux/tmux.conf`                 |
-| `aerospace` | `~/.config/aerospace/aerospace.toml`, `quay-workspace.sh` (workspace Q: quay + calendar on the laptop screen) |
+| `aerospace` | `~/.config/aerospace/aerospace.toml`, `quay-workspace.sh` (workspace Q: quay + calendar as tab-less Chrome app windows on the laptop screen) |
 | `nvim`      | `~/.config/nvim` (NvChad v2.5 starter)     |
 | `bin`       | `~/.local/bin/tmux-sessionizer`, `review`  |
 | `pi`        | `~/.pi/agent/settings.json`, `~/.pi/agent/extensions/` (`streams`, `quay`) |
